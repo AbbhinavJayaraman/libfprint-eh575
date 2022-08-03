@@ -121,6 +121,8 @@ driver_sources = {
         [ 'drivers/egis0570.c' ],
     'egis0575' :
         [ 'drivers/egis0575.c' ],
+    'egis057e' :
+        [ 'drivers/egis057e.c' ],
     'vfs0050' :
         [ 'drivers/vfs0050.c' ],
     'elan' :

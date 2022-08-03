@@ -116,6 +116,7 @@ default_drivers = [
     'etes603',
     'egis0570',
     'egis0575',
+    'egis057e',
     'vcom5s',
     'synaptics',
     'elan',
