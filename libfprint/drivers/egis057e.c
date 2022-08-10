@@ -83,7 +83,7 @@ enum img_ssm_states {
   IMG_SSM_PRE_REPEAT_IMAGE, 
   IMG_SSM_REPEAT_IMAGE_REQ, 
   IMG_SSM_REPEAT_IMAGE_RESP, 
-  IMG_SSM_POST_REPEAT,      
+  IMG_SSM_POST_REPEAT,
   IMG_SSM_PROCESS_DATA,     
   IMG_SSM_FREE_DATA,
   IMG_SSM_DONE              
@@ -127,7 +127,7 @@ finger_present (FpiUsbTransfer *transfer)
     variance += (buffer[i] - buffer[i - 1]) * (buffer[i] - buffer[i - 1]);
   variance /= length;
 
-  fp_dbg ("%f", variance);
+  fp_dbg ("Varriance of image: %f", variance);
 
 
   return variance > EGIS057E_MIN_SD && variance < EGIS057E_MAX_SD;
@@ -551,17 +551,16 @@ img_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
       break;
 
     case IMG_SSM_PRE_REPEAT_IMAGE:
-      g_assert_not_reached();
-      /*self->pkt_array = EGIS057E_REPEAT_PACKETS;
+      self->pkt_array = EGIS057E_REPEAT_PACKETS;
       self->pkt_array_len = G_N_ELEMENTS (EGIS057E_REPEAT_PACKETS);
       self->current_index = 0;
       child_ssm = fpi_ssm_new (FP_DEVICE (dev), packet_ssm_run_state, PACKET_SSM_DONE);
-      fpi_ssm_start_subsm (ssm, child_ssm);*/
+      fpi_ssm_start_subsm (ssm, child_ssm);
       break;
 
     case IMG_SSM_REPEAT_IMAGE_REQ:
       transfer = fpi_usb_transfer_new (dev);
-      fpi_usb_transfer_fill_bulk_full (transfer, EGIS057E_EPOUT, (unsigned char[]){0x45, 0x47, 0x49, 0x53, 0x64, 0x14, 0xec}, 7, NULL);
+      fpi_usb_transfer_fill_bulk_full (transfer, EGIS057E_EPOUT, (unsigned char[]){0x45, 0x47, 0x49, 0x53, 0x64, 0x0f, 0x96}, 7, NULL);
       transfer->ssm = ssm;
       transfer->short_is_error = TRUE;
       fpi_usb_transfer_submit (transfer, EGIS057E_TIMEOUT, NULL, fpi_ssm_usb_transfer_cb, NULL);
