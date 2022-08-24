@@ -45,8 +45,8 @@
 #define EGIS057E_RESIZE 1
 
 /* MIN SD not the standard deviation anymore, other algorithm produced better distinction for me. without finger 25 to 125, with finger 100 to 300*/
-#define EGIS057E_MIN_SD 50 
-#define EGIS057E_MAX_SD 525
+#define EGIS057E_MIN_SD 300
+#define EGIS057E_MAX_SD 1000
 
 #define EGIS057E_TIMEOUT 10000
 
