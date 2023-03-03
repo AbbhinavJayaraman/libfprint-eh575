@@ -367,24 +367,34 @@ setup_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
   switch(fpi_ssm_get_cur_state (ssm))
     {
     case SSM_SETUP_START:
-      
       self->calibration_sequence = g_malloc (sizeof (unsigned char) * EGIS0575_IMGSIZE);
 
-      fpi_ssm_next_state (ssm);
-    
-      /*
-      if (egis0575_load_calibration(self))
-        fpi_ssm_mark_completed (ssm);
-      else 
-        fpi_ssm_next_state (ssm);*/
-
-      /* this is pseudo code for the case we get harddisk storage of the bytes
-         if(packet already stored){
-         read data and store it into self->calibration_sequence;
-         jump to done;
-         }
-       */
+      // getting stored calib sequence if possible 
+      GVariant* data = NULL;
+      g_object_get(dev, "fpi-persistent-data", &data, NULL);
+      if (data != NULL) {
+        // there already is a calibration sequence, use that one insted of getting a new one
+        gsize length;
+        
+        const unsigned char* arr = g_variant_get_fixed_array(data, &length, sizeof(unsigned char));
+        g_variant_unref(data);
+        if(length == EGIS0575_IMGSIZE){
+          // Data is the correct size, we take its
+          memcpy(self->calibration_sequence, arr, sizeof(unsigned char) * EGIS0575_IMGSIZE);
+          fp_dbg("Successfully loaded stored Sequence");
+          fpi_ssm_mark_completed (ssm);
+          break;
+        }
+        else {
+          //stored data seems to be the wrong size, get new 
+          fp_dbg("Stored Data is wrong size, getting new");
+          fpi_ssm_next_state (ssm);
+          break;
+        }
+      }
       
+      // if there is no stored data get new sequence
+      fpi_ssm_next_state (ssm);
       break;
 
     case SSM_PRE_CALIBRATION_BYTES:
@@ -450,6 +460,16 @@ setup_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
         fpi_ssm_mark_failed(ssm, g_error_new_literal (G_IO_ERROR, G_IO_ERROR_CANCELLED, "Setup calibration package broken, retry later"));
         return;
       }
+
+      // saving the data for reuse
+      GVariantBuilder *builder;
+      builder = g_variant_builder_new (G_VARIANT_TYPE ("ay"));
+      for(int i = 0; i < EGIS0575_IMGSIZE; i++){
+        g_variant_builder_add (builder, "y", self->calibration_sequence[i]);
+      }
+      g_object_set (dev, "fpi-persistent-data", g_variant_new("ay", builder), NULL);
+      g_variant_builder_unref (builder);
+
 
       fpi_ssm_mark_completed(ssm);
       break;
