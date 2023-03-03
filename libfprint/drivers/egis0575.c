@@ -538,6 +538,8 @@ setup_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
       fpi_usb_transfer_submit (transfer, EGIS0575_TIMEOUT, NULL, fpi_ssm_usb_transfer_cb, NULL);
       break;
 
+      break;
+
     case SSM_CHECK_CALIBRATION_BYTES:
       /* Because we get the calibration_sequence every time there are cases that it is broken.
          In that case the last (I think up to ~300) bytes are the same. I my testing it is 0x3f or in ascii '?'.
