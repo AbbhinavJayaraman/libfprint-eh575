@@ -262,7 +262,7 @@ resp_image (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError 
     }
 
   // check if finger is presen in the frame
-  
+
   if(!finger_present (transfer))
     {
       self->img_without_finger_in_row += 1;
@@ -270,7 +270,7 @@ resp_image (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError 
       if(self->img_without_finger_in_row > EGIS0575_MAX_CAPTURES_WITHOUT_FINGER_IN_ROW)
         {
           fp_dbg ("To many images without Finger.");
-          if(self->img_without_finger_in_row == EGIS0575_MAX_CAPTURES_WITHOUT_FINGER_IN_ROW+1) // dont spam that
+          if(self->img_without_finger_in_row == EGIS0575_MAX_CAPTURES_WITHOUT_FINGER_IN_ROW + 1) // dont spam that
             fpi_image_device_report_finger_status (img_self, FALSE);
           g_slist_free_full (self->strips, g_free);
           self->strips_len = 0;
@@ -284,7 +284,7 @@ resp_image (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError 
     }
   else
     {
-      if(self->strips_len == 0) // dont spam that 
+      if(self->strips_len == 0) // dont spam that
         fpi_image_device_report_finger_status (img_self, TRUE);
       // save frame to Buffer
       // process_frame_linear taken from clan.c driver, to make the job of stiching img together easier for libfprint
@@ -292,7 +292,7 @@ resp_image (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError 
       self->strips_len += 1;
       self->img_without_finger_in_row = 0;
     }
-  
+
   if(fpi_ssm_get_cur_state (transfer->ssm) == IMG_SSM_REPEAT_IMAGE_RESP && self->strips_len < EGIS0575_CONSECUTIVE_CAPTURES)
     fpi_ssm_jump_to_state_delayed (transfer->ssm, IMG_SSM_PRE_REPEAT_IMAGE, EGIS0575_CAPTURE_DELAY); // jump with a little delay so finger can move
   else
@@ -369,30 +369,33 @@ setup_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
     case SSM_SETUP_START:
       self->calibration_sequence = g_malloc (sizeof (unsigned char) * EGIS0575_IMGSIZE);
 
-      // getting stored calib sequence if possible 
-      GVariant* data = NULL;
-      g_object_get(dev, "fpi-persistent-data", &data, NULL);
-      if (data != NULL) {
-        // there already is a calibration sequence, use that one insted of getting a new one
-        gsize length;
-        
-        const unsigned char* arr = g_variant_get_fixed_array(data, &length, sizeof(unsigned char));
-        g_variant_unref(data);
-        if(length == EGIS0575_IMGSIZE){
-          // Data is the correct size, we take its
-          memcpy(self->calibration_sequence, arr, sizeof(unsigned char) * EGIS0575_IMGSIZE);
-          fp_dbg("Successfully loaded stored Sequence");
-          fpi_ssm_mark_completed (ssm);
-          break;
+      // getting stored calib sequence if possible
+      GVariant * data = NULL;
+      g_object_get (dev, "fpi-persistent-data", &data, NULL);
+      if (data != NULL)
+        {
+          // there already is a calibration sequence, use that one insted of getting a new one
+          gsize length;
+
+          const unsigned char * arr = g_variant_get_fixed_array (data, &length, sizeof (unsigned char));
+          g_variant_unref (data);
+          if(length == EGIS0575_IMGSIZE)
+            {
+              // Data is the correct size, we take its
+              memcpy (self->calibration_sequence, arr, sizeof (unsigned char) * EGIS0575_IMGSIZE);
+              fp_dbg ("Successfully loaded stored Sequence");
+              fpi_ssm_mark_completed (ssm);
+              break;
+            }
+          else
+            {
+              //stored data seems to be the wrong size, get new
+              fp_dbg ("Stored Data is wrong size, getting new");
+              fpi_ssm_next_state (ssm);
+              break;
+            }
         }
-        else {
-          //stored data seems to be the wrong size, get new 
-          fp_dbg("Stored Data is wrong size, getting new");
-          fpi_ssm_next_state (ssm);
-          break;
-        }
-      }
-      
+
       // if there is no stored data get new sequence
       fpi_ssm_next_state (ssm);
       break;
@@ -429,49 +432,48 @@ setup_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
 
       fpi_usb_transfer_submit (transfer, EGIS0575_TIMEOUT, NULL, fpi_ssm_usb_transfer_cb, NULL);
 
-      break;  
-    
+      break;
+
     case SSM_CHECK_CALIBRATION_BYTES:
       /* Because we get the calibration_sequence every time there are cases that it is broken.
-      In that case the last (I think up to ~300) bytes are the same. I my testing it is 0x3f or in ascii '?'.
-      If the calibration_sequence ends on at least 100 (arbitrary amount) of the same byte, we discard it and
-      ask the user to retry in some time. (this should be fixed when storage is implemented)
+         In that case the last (I think up to ~300) bytes are the same. I my testing it is 0x3f or in ascii '?'.
+         If the calibration_sequence ends on at least 100 (arbitrary amount) of the same byte, we discard it and
+         ask the user to retry in some time. (this should be fixed when storage is implemented)
 
-      It is caused because i was to lazy making a loop that waits for a specific resopnse, see egis0575.h EGIS0575_GET_CALIBRATION_BYTES_PACKETS
-      */
+         It is caused because i was to lazy making a loop that waits for a specific resopnse, see egis0575.h EGIS0575_GET_CALIBRATION_BYTES_PACKETS
+       */
 
       unsigned char last_byte = self->calibration_sequence[EGIS0575_IMGSIZE - 1];
       gboolean cal_broken = TRUE;
 
       for(int i = EGIS0575_IMGSIZE - 2; i > EGIS0575_IMGSIZE - 100; i--)
-      {
-        if(self->calibration_sequence[i] != last_byte)
-          {
-            cal_broken = FALSE;
-            break;
-          }
-      }
+        {
+          if(self->calibration_sequence[i] != last_byte)
+            {
+              cal_broken = FALSE;
+              break;
+            }
+        }
 
       if(cal_broken)
-      {
-        fp_dbg ("Setup calibration package is broken, please retry");
-        g_clear_pointer (&self->calibration_sequence, g_free);
+        {
+          fp_dbg ("Setup calibration package is broken, please retry");
+          g_clear_pointer (&self->calibration_sequence, g_free);
 
-        fpi_ssm_mark_failed(ssm, g_error_new_literal (G_IO_ERROR, G_IO_ERROR_CANCELLED, "Setup calibration package broken, retry later"));
-        return;
-      }
+          fpi_ssm_mark_failed (ssm, g_error_new_literal (G_IO_ERROR, G_IO_ERROR_CANCELLED, "Setup calibration package broken, retry later"));
+          return;
+        }
 
       // saving the data for reuse
       GVariantBuilder *builder;
       builder = g_variant_builder_new (G_VARIANT_TYPE ("ay"));
-      for(int i = 0; i < EGIS0575_IMGSIZE; i++){
+      for(int i = 0; i < EGIS0575_IMGSIZE; i++)
         g_variant_builder_add (builder, "y", self->calibration_sequence[i]);
-      }
-      g_object_set (dev, "fpi-persistent-data", g_variant_new("ay", builder), NULL);
+      g_object_set (dev, "fpi-persistent-data", g_variant_new ("ay", builder), NULL);
       g_variant_builder_unref (builder);
 
 
-      fpi_ssm_mark_completed(ssm);
+      fpi_ssm_mark_completed (ssm);
       break;
     }
 }
@@ -583,7 +585,7 @@ img_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
   FpiUsbTransfer *transfer;
   FpiSsm *child_ssm;
 
-    switch(fpi_ssm_get_cur_state (ssm))
+  switch(fpi_ssm_get_cur_state (ssm))
     {
     case IMG_SSM_FINGER_REQ:
       if(self->stop)
@@ -593,7 +595,7 @@ img_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
           fpi_image_device_deactivate_complete (FP_IMAGE_DEVICE (dev), NULL);
           return;
         }
-        
+
       transfer = fpi_usb_transfer_new (dev);
       fpi_usb_transfer_fill_bulk_full (transfer, EGIS0575_EPOUT, (unsigned char[]){0x45, 0x47, 0x49, 0x53, 0x60, 0x01}, 6, NULL);
       transfer->ssm = ssm;
