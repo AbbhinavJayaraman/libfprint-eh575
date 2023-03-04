@@ -64,7 +64,13 @@ enum packet_ssm_states {
 // Runs at the start, if calibration pkg is in storage, this loads it to the calibration_sequence. if not it gets it from sensor and stores it.
 enum setup_ssm_states {
   SSM_SETUP_START,
-  SSM_PRE_CALIBRATION_BYTES,
+  SSM_PRE_CALIBRATION_BYTES_PHASE_1,
+  SSM_PRE_CALIBRATION_BYTES_PHASE_2_REQ,
+  SSM_PRE_CALIBRATION_BYTES_PHASE_2_RESP,
+  SSM_PRE_CALIBRATION_BYTES_PHASE_3,
+  SSM_PRE_CALIBRATION_BYTES_PHASE_4_REQ,
+  SSM_PRE_CALIBRATION_BYTES_PHASE_4_RESP,
+  SSM_PRE_CALIBRATION_BYTES_PHASE_5,
   SSM_GET_CALIBRATION_BYTES_REQ,
   SSM_GET_CALIBRATION_BYTES_RESP,
   SSM_CHECK_CALIBRATION_BYTES,
@@ -211,7 +217,45 @@ process_imgs (FpiSsm *ssm, FpDevice *dev)
 /*
  * ==================== IO ====================
  */
+static void
+resp_setup (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError *error)
+{
+  // error handling
+  if(error)
+    {
+      fp_dbg ("Error occurred in setup");
+      fpi_ssm_mark_failed (transfer->ssm, error);
 
+      return;
+    }
+
+  // response handling
+  switch(fpi_ssm_get_cur_state (transfer->ssm))
+    {
+    case SSM_PRE_CALIBRATION_BYTES_PHASE_2_RESP:
+      if(transfer->buffer[5] != 0x05)  // Wait till value is 0x05
+        fpi_ssm_jump_to_state (transfer->ssm, SSM_PRE_CALIBRATION_BYTES_PHASE_2_REQ);
+      else
+        fpi_ssm_next_state (transfer->ssm);
+      break;
+
+    case SSM_PRE_CALIBRATION_BYTES_PHASE_4_RESP:
+      if(transfer->buffer[5] != 0x00) // Wait till value is 0x00
+        fpi_ssm_jump_to_state (transfer->ssm, SSM_PRE_CALIBRATION_BYTES_PHASE_4_REQ);
+      else
+        fpi_ssm_next_state (transfer->ssm);
+      break;
+
+    default:
+      fp_dbg ("This should never occure, this code should be called if ssm not in state 2 or 4 resp");
+      fpi_ssm_mark_failed (transfer->ssm, g_error_new_literal (G_IO_ERROR, G_IO_ERROR_CANCELLED, "Fatal Error in Setup, wrong ssm state"));
+      break;
+    }
+
+
+
+
+}
 static void
 resp_init (FpiUsbTransfer *transfer, FpDevice *dev, gpointer user_data, GError *error)
 {
@@ -363,6 +407,7 @@ setup_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
 {
   FpDeviceEgis0575 *self = FPI_DEVICE_EGIS0575 (dev);
   FpiUsbTransfer *transfer;
+  FpiSsm *child_ssm;
 
   switch(fpi_ssm_get_cur_state (ssm))
     {
@@ -400,11 +445,72 @@ setup_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
       fpi_ssm_next_state (ssm);
       break;
 
-    case SSM_PRE_CALIBRATION_BYTES:
-      FpiSsm *child_ssm;
+    case SSM_PRE_CALIBRATION_BYTES_PHASE_1:
 
-      self->pkt_array = EGIS0575_GET_CALIBRATION_BYTES_PACKETS;
-      self->pkt_array_len = G_N_ELEMENTS (EGIS0575_GET_CALIBRATION_BYTES_PACKETS);
+      self->pkt_array = EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_1;
+      self->pkt_array_len = G_N_ELEMENTS (EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_1);
+      self->current_index = 0;
+      child_ssm = fpi_ssm_new (FP_DEVICE (dev), packet_ssm_run_state, PACKET_SSM_DONE);
+      fpi_ssm_start_subsm (ssm, child_ssm);
+      break;
+
+    case SSM_PRE_CALIBRATION_BYTES_PHASE_2_REQ:
+      transfer = fpi_usb_transfer_new (dev);
+
+      fpi_usb_transfer_fill_bulk_full (transfer, EGIS0575_EPOUT, EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_2.sequence, EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_2.length, NULL);
+
+      transfer->ssm = ssm;
+      transfer->short_is_error = TRUE;
+
+      fpi_usb_transfer_submit (transfer, EGIS0575_TIMEOUT, NULL, fpi_ssm_usb_transfer_cb, NULL);
+      break;
+
+    case SSM_PRE_CALIBRATION_BYTES_PHASE_2_RESP:
+      transfer = fpi_usb_transfer_new (dev);
+
+      fpi_usb_transfer_fill_bulk (transfer, EGIS0575_EPIN, EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_2.response_length);
+
+      transfer->ssm = ssm;
+      transfer->short_is_error = TRUE;
+
+      fpi_usb_transfer_submit (transfer, EGIS0575_TIMEOUT, NULL, resp_setup, NULL);
+      break;
+
+    case SSM_PRE_CALIBRATION_BYTES_PHASE_3:
+
+      self->pkt_array = EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_3;
+      self->pkt_array_len = G_N_ELEMENTS (EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_3);
+      self->current_index = 0;
+      child_ssm = fpi_ssm_new (FP_DEVICE (dev), packet_ssm_run_state, PACKET_SSM_DONE);
+      fpi_ssm_start_subsm (ssm, child_ssm);
+      break;
+
+    case SSM_PRE_CALIBRATION_BYTES_PHASE_4_REQ:
+      transfer = fpi_usb_transfer_new (dev);
+
+      fpi_usb_transfer_fill_bulk_full (transfer, EGIS0575_EPOUT, EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_4.sequence, EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_4.length, NULL);
+
+      transfer->ssm = ssm;
+      transfer->short_is_error = TRUE;
+
+      fpi_usb_transfer_submit (transfer, EGIS0575_TIMEOUT, NULL, fpi_ssm_usb_transfer_cb, NULL);
+      break;
+
+    case SSM_PRE_CALIBRATION_BYTES_PHASE_4_RESP:
+      transfer = fpi_usb_transfer_new (dev);
+
+      fpi_usb_transfer_fill_bulk (transfer, EGIS0575_EPIN, EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_4.response_length);
+
+      transfer->ssm = ssm;
+      transfer->short_is_error = TRUE;
+
+      fpi_usb_transfer_submit (transfer, EGIS0575_TIMEOUT, NULL, resp_setup, NULL);
+      break;
+
+    case SSM_PRE_CALIBRATION_BYTES_PHASE_5:
+
+      self->pkt_array = EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_5;
+      self->pkt_array_len = G_N_ELEMENTS (EGIS0575_GET_CALIBRATION_BYTES_PACKETS_PHASE_5);
       self->current_index = 0;
       child_ssm = fpi_ssm_new (FP_DEVICE (dev), packet_ssm_run_state, PACKET_SSM_DONE);
       fpi_ssm_start_subsm (ssm, child_ssm);
@@ -419,7 +525,6 @@ setup_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
       transfer->short_is_error = TRUE;
 
       fpi_usb_transfer_submit (transfer, EGIS0575_TIMEOUT, NULL, fpi_ssm_usb_transfer_cb, NULL);
-
       break;
 
     case SSM_GET_CALIBRATION_BYTES_RESP:
@@ -431,7 +536,6 @@ setup_ssm_run_state (FpiSsm *ssm, FpDevice *dev)
       transfer->short_is_error = TRUE;
 
       fpi_usb_transfer_submit (transfer, EGIS0575_TIMEOUT, NULL, fpi_ssm_usb_transfer_cb, NULL);
-
       break;
 
     case SSM_CHECK_CALIBRATION_BYTES:
